@@ -206,8 +206,17 @@ class FitnessAppAPITester:
         
         return False, []
 
-    def test_create_workout_session(self, training_plan_id="test-plan-id"):
+    def test_create_workout_session(self, training_plan_id=None):
         """Test create workout session endpoint"""
+        # If no training plan ID provided, get the first available one
+        if not training_plan_id:
+            plans_success, plans = self.test_get_training_plans()
+            if plans_success and len(plans) > 0:
+                training_plan_id = plans[0]['id']
+            else:
+                self.log_test("Create Workout Session", False, "- No training plans available")
+                return False, None
+        
         today = date.today().isoformat()
         
         success, response = self.make_request('POST', f'workout-sessions?training_plan_id={training_plan_id}&workout_date={today}', expected_status=200)
