@@ -304,7 +304,10 @@ class FitnessAppAPITester:
 
         # Test workout sessions
         print("\n🏃 Testing Workout Sessions...")
-        self.test_create_workout_session()
+        if plans_success and len(plans) > 0:
+            self.test_create_workout_session(plans[0]['id'])
+        else:
+            self.test_create_workout_session()
         self.test_get_workout_sessions()
 
         # Test analytics
