@@ -1,54 +1,125 @@
-import { useEffect } from "react";
-import "./App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
+import React, { useState, useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import axios from 'axios';
+import './App.css';
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+// Components
+import AuthForm from './components/AuthForm';
+import Dashboard from './components/Dashboard';
+import Profile from './components/Profile';
+import TrainingPlan from './components/TrainingPlan';
+import Analytics from './components/Analytics';
+import Navigation from './components/Navigation';
 
-const Home = () => {
-  const helloWorldApi = async () => {
+// API Base URL
+const API_BASE = process.env.REACT_APP_BACKEND_URL || 'http://localhost:8001';
+
+// Axios interceptor for auth
+axios.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// Auth Context
+const AuthContext = React.createContext();
+
+function App() {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (token) {
+      fetchProfile();
+    } else {
+      setLoading(false);
+    }
+  }, []);
+
+  const fetchProfile = async () => {
     try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
+      const response = await axios.get(`${API_BASE}/api/user/profile`);
+      setUser(response.data);
+    } catch (error) {
+      localStorage.removeItem('token');
+      console.error('Failed to fetch profile:', error);
+    } finally {
+      setLoading(false);
     }
   };
 
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
+  const login = async (email, password) => {
+    try {
+      const response = await axios.post(`${API_BASE}/api/auth/login`, {
+        email,
+        password,
+      });
+      
+      localStorage.setItem('token', response.data.access_token);
+      await fetchProfile();
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.detail || 'Login failed' };
+    }
+  };
+
+  const register = async (userData) => {
+    try {
+      const response = await axios.post(`${API_BASE}/api/auth/register`, userData);
+      
+      localStorage.setItem('token', response.data.access_token);
+      await fetchProfile();
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.detail || 'Registration failed' };
+    }
+  };
+
+  const logout = () => {
+    localStorage.removeItem('token');
+    setUser(null);
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600"></div>
+      </div>
+    );
+  }
 
   return (
-    <div>
-      <header className="App-header">
-        <a
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
-  );
-};
-
-function App() {
-  return (
-    <div className="App">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </div>
+    <AuthContext.Provider value={{ user, login, register, logout, fetchProfile }}>
+      <Router>
+        <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
+          {user ? (
+            <div className="flex flex-col min-h-screen">
+              <Navigation />
+              <main className="flex-1 px-4 py-6">
+                <div className="max-w-6xl mx-auto">
+                  <Routes>
+                    <Route path="/" element={<Dashboard />} />
+                    <Route path="/profile" element={<Profile />} />
+                    <Route path="/training/:planId" element={<TrainingPlan />} />
+                    <Route path="/analytics" element={<Analytics />} />
+                    <Route path="*" element={<Navigate to="/" />} />
+                  </Routes>
+                </div>
+              </main>
+            </div>
+          ) : (
+            <div className="flex items-center justify-center min-h-screen">
+              <AuthForm />
+            </div>
+          )}
+        </div>
+      </Router>
+    </AuthContext.Provider>
   );
 }
 
+export { AuthContext };
 export default App;
